@@ -3,7 +3,7 @@ import type { DrawingType } from '../../types'
 export interface ToolMeta {
   type: DrawingType
   label: string
-  /** Points placed by clicks. 0 = freehand (brush). */
+  /** Points placed by clicks. 0 = freehand (brush), -1 = any number (finish with double-click or Enter). */
   points: number
   shortcut?: string
 }
@@ -25,6 +25,19 @@ export const DRAWING_TOOLS: Record<DrawingType, ToolMeta> = {
   long: { type: 'long', label: 'Long Position', points: 1 },
   short: { type: 'short', label: 'Short Position', points: 1 },
   measure: { type: 'measure', label: 'Measure', points: 2 },
+  highlighter: { type: 'highlighter', label: 'Highlighter', points: 0 },
+  arrowmarker: { type: 'arrowmarker', label: 'Arrow Marker', points: 2 },
+  arrow: { type: 'arrow', label: 'Arrow', points: 2 },
+  arrowup: { type: 'arrowup', label: 'Arrow Mark Up', points: 1 },
+  arrowdown: { type: 'arrowdown', label: 'Arrow Mark Down', points: 1 },
+  rotrect: { type: 'rotrect', label: 'Rotated Rectangle', points: 3 },
+  path: { type: 'path', label: 'Path', points: -1 },
+  circle: { type: 'circle', label: 'Circle', points: 2 },
+  polyline: { type: 'polyline', label: 'Polyline', points: -1 },
+  triangle: { type: 'triangle', label: 'Triangle', points: 3 },
+  arc: { type: 'arc', label: 'Arc', points: 3 },
+  curve: { type: 'curve', label: 'Curve', points: 3 },
+  doublecurve: { type: 'doublecurve', label: 'Double Curve', points: 3 },
 }
 
 export const FIB_RETRACE_LEVELS = [

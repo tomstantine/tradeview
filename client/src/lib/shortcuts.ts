@@ -64,6 +64,10 @@ export function useShortcuts() {
         return
       }
 
+      if (e.key === 'Enter' && [...controllers.values()].some((c) => c.finishDraft())) {
+        e.preventDefault()
+        return
+      }
       if (e.key === 'Escape') {
         controllers.forEach((c) => c.cancelDraft())
         app.setTool('cross')

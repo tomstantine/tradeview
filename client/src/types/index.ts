@@ -69,6 +69,8 @@ export type DrawingType =
   | 'trendline' | 'hline' | 'vline' | 'ray' | 'extended' | 'channel'
   | 'fib' | 'fibext' | 'rect' | 'ellipse' | 'brush' | 'text'
   | 'pricerange' | 'long' | 'short' | 'measure'
+  | 'highlighter' | 'arrowmarker' | 'arrow' | 'arrowup' | 'arrowdown'
+  | 'rotrect' | 'path' | 'circle' | 'polyline' | 'triangle' | 'arc' | 'curve' | 'doublecurve'
 
 export type ToolId = 'cursor' | 'cross' | DrawingType
 

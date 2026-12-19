@@ -80,6 +80,92 @@ function pts(d: Drawing, c: Conv): Pt[] {
   return d.points.map((p) => ({ x: c.x(p.time), y: c.y(p.price) }))
 }
 
+/** True when a polyline's last point sits on its first, which closes it. */
+export function isClosed(d: Drawing): boolean {
+  const a = d.points[0]
+  const b = d.points[d.points.length - 1]
+  return d.type === 'polyline' && d.points.length >= 4 && a.time === b.time && a.price === b.price
+}
+
+/** Corners of a rotated rectangle: side p0→p1, width from p2's distance to that side. */
+function rotCorners(p: Pt[]): Pt[] {
+  const [a, b, c] = p
+  if (!b) return [a]
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len }
+  const off = c ? (c.x - a.x) * n.x + (c.y - a.y) * n.y : 0
+  return [a, b, { x: b.x + n.x * off, y: b.y + n.y * off }, { x: a.x + n.x * off, y: a.y + n.y * off }]
+}
+
+/** Samples curve/arc (quadratic through p2) and double curve (S-shaped cubic) into a polyline. */
+function curvePts(d: Drawing, p: Pt[]): Pt[] {
+  const [a, b, c] = p
+  if (!b) return [a]
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  const k = c ?? m
+  const out: Pt[] = []
+  const N = 40
+  if (d.type === 'doublecurve') {
+    const c1 = k
+    const c2 = { x: 2 * m.x - k.x, y: 2 * m.y - k.y }
+    for (let i = 0; i <= N; i++) {
+      const t = i / N
+      const u = 1 - t
+      out.push({
+        x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+        y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
+      })
+    }
+    return out
+  }
+  const q = { x: 2 * k.x - m.x, y: 2 * k.y - m.y }
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const u = 1 - t
+    out.push({ x: u * u * a.x + 2 * u * t * q.x + t * t * b.x, y: u * u * a.y + 2 * u * t * q.y + t * t * b.y })
+  }
+  return out
+}
+
+/** Block arrow from a to b (arrow marker). */
+function blockArrow(a: Pt, b: Pt, lw: number): Pt[] {
+  const L = Math.hypot(b.x - a.x, b.y - a.y)
+  if (L < 1) return [a]
+  const ux = (b.x - a.x) / L
+  const uy = (b.y - a.y) / L
+  const hl = Math.min(L * 0.45, 22 + lw * 2)
+  const hw = 9 + lw * 1.5
+  const sw = 2.5 + lw
+  const loc: [number, number][] = [[0, -sw / 2], [L - hl, -sw / 2], [L - hl, -hw], [L, 0], [L - hl, hw], [L - hl, sw / 2], [0, sw / 2]]
+  return loc.map(([x, y]) => ({ x: a.x + ux * x - uy * y, y: a.y + uy * x + ux * y }))
+}
+
+/** Arrow mark (up or down) with its tip on the anchor. */
+function markArrow(p: Pt, up: boolean): Pt[] {
+  const s = up ? 1 : -1
+  const loc: [number, number][] = [[0, 0], [-10, 11], [-4, 11], [-4, 26], [4, 26], [4, 11], [10, 11]]
+  return loc.map(([x, y]) => ({ x: p.x + x, y: p.y + y * s }))
+}
+
+function poly(ctx: CanvasRenderingContext2D, q: Pt[], close: boolean) {
+  ctx.beginPath()
+  q.forEach((r, i) => (i ? ctx.lineTo(r.x, r.y) : ctx.moveTo(r.x, r.y)))
+  if (close) ctx.closePath()
+}
+
+function inPoly(m: Pt, q: Pt[]): boolean {
+  let inside = false
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+    if ((q[i].y > m.y) !== (q[j].y > m.y) && m.x < ((q[j].x - q[i].x) * (m.y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) inside = !inside
+  }
+  return inside
+}
+
+function nearPoly(m: Pt, q: Pt[], close: boolean, T: number): boolean {
+  for (let i = 1; i < q.length; i++) if (distSeg(m, q[i - 1], q[i]) <= T) return true
+  return close && q.length > 2 && distSeg(m, q[q.length - 1], q[0]) <= T
+}
+
 /** Handle positions (drag targets) for a drawing, indexed like `points` where applicable. */
 export function handles(d: Drawing, c: Conv): Pt[] {
   const p = pts(d, c)
@@ -89,7 +175,15 @@ export function handles(d: Drawing, c: Conv): Pt[] {
     case 'vline':
       return [{ x: p[0].x, y: c.h / 2 }]
     case 'brush':
+    case 'highlighter':
       return p.length ? [p[0], p[p.length - 1]] : []
+    case 'polyline':
+      return isClosed(d) ? p.slice(0, -1) : p
+    case 'rotrect': {
+      if (p.length < 3) return p
+      const c = rotCorners(p)
+      return [p[0], p[1], { x: (c[2].x + c[3].x) / 2, y: (c[2].y + c[3].y) / 2 }]
+    }
     case 'channel': {
       if (p.length < 3) return p
       const dy = p[2].y - p[0].y
@@ -236,6 +330,106 @@ export function drawDrawing(ctx: CanvasRenderingContext2D, d: Drawing, c: Conv, 
       ctx.stroke()
       break
     }
+    case 'highlighter': {
+      ctx.lineJoin = 'round'
+      ctx.lineCap = 'round'
+      ctx.globalAlpha = 0.38
+      ctx.setLineDash([])
+      poly(ctx, p, false)
+      ctx.stroke()
+      ctx.globalAlpha = 1
+      break
+    }
+    case 'arrow':
+      if (p[1]) arrow(ctx, p[0], p[1], 8 + d.style.lineWidth * 2)
+      break
+    case 'arrowmarker': {
+      if (!p[1]) break
+      ctx.setLineDash([])
+      poly(ctx, blockArrow(p[0], p[1], d.style.lineWidth), true)
+      ctx.fillStyle = d.style.fill
+      ctx.fill()
+      break
+    }
+    case 'arrowup':
+    case 'arrowdown': {
+      const up = d.type === 'arrowup'
+      ctx.setLineDash([])
+      poly(ctx, markArrow(p[0], up), true)
+      ctx.fillStyle = d.style.fill
+      ctx.fill()
+      if (hovered || selected) {
+        ctx.lineWidth = 1
+        ctx.strokeStyle = '#fff'
+        ctx.stroke()
+      }
+      if (d.style.text) label(ctx, d.style.text, p[0].x, p[0].y + (up ? 32 : -32), d.style.color, undefined, 'center', up ? 'top' : 'bottom')
+      break
+    }
+    case 'rotrect': {
+      if (!p[1]) break
+      poly(ctx, rotCorners(p), true)
+      ctx.fillStyle = d.style.fill
+      ctx.fill()
+      ctx.stroke()
+      break
+    }
+    case 'circle': {
+      if (!p[1]) break
+      ctx.beginPath()
+      ctx.arc(p[0].x, p[0].y, Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y), 0, Math.PI * 2)
+      ctx.fillStyle = d.style.fill
+      ctx.fill()
+      ctx.stroke()
+      break
+    }
+    case 'triangle': {
+      if (!p[1]) break
+      poly(ctx, p, true)
+      ctx.fillStyle = d.style.fill
+      ctx.fill()
+      ctx.stroke()
+      break
+    }
+    case 'path':
+    case 'polyline': {
+      if (p.length < 2) break
+      ctx.lineJoin = 'round'
+      const closed = isClosed(d)
+      poly(ctx, closed ? p.slice(0, -1) : p, closed)
+      if (closed) {
+        ctx.fillStyle = d.style.fill
+        ctx.fill()
+      }
+      ctx.stroke()
+      if (d.type === 'path') {
+        const n = p.length
+        let i = n - 2
+        while (i > 0 && Math.hypot(p[n - 1].x - p[i].x, p[n - 1].y - p[i].y) < 1) i--
+        arrowHead(ctx, p[i], p[n - 1], 8 + d.style.lineWidth * 2)
+      }
+      break
+    }
+    case 'arc':
+    case 'curve':
+    case 'doublecurve': {
+      if (!p[1]) break
+      const q = curvePts(d, p)
+      if (d.type === 'arc') {
+        poly(ctx, q, true)
+        ctx.fillStyle = d.style.fill
+        ctx.fill()
+      }
+      poly(ctx, q, false)
+      ctx.stroke()
+      if (selected && d.type === 'doublecurve' && p[2]) {
+        ctx.setLineDash([3, 3])
+        ctx.lineWidth = 1
+        ctx.strokeStyle = 'rgba(41,98,255,0.6)'
+        line(ctx, p[0], p[2])
+      }
+      break
+    }
     case 'text': {
       ctx.font = `${d.style.fontSize}px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, sans-serif`
       ctx.fillStyle = d.style.color
@@ -317,23 +511,29 @@ export function drawDrawing(ctx: CanvasRenderingContext2D, d: Drawing, c: Conv, 
       break
     }
   }
-  if (d.style.text && d.type !== 'text' && p[1]) {
+  if (d.style.text && d.type !== 'text' && d.type !== 'arrowup' && d.type !== 'arrowdown' && p[1]) {
     label(ctx, d.style.text, (p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2 - 8, d.style.color, undefined, 'center', 'bottom')
   }
   ctx.restore()
   if (selected) drawHandles(ctx, handles(d, c))
 }
 
-function arrow(ctx: CanvasRenderingContext2D, a: Pt, b: Pt) {
+function arrow(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, s = 7) {
   line(ctx, a, b)
+  arrowHead(ctx, a, b, s)
+}
+
+function arrowHead(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, s: number) {
   const ang = Math.atan2(b.y - a.y, b.x - a.x)
-  const s = 7
+  ctx.save()
+  ctx.setLineDash([])
   ctx.beginPath()
   ctx.moveTo(b.x, b.y)
   ctx.lineTo(b.x - s * Math.cos(ang - 0.45), b.y - s * Math.sin(ang - 0.45))
   ctx.moveTo(b.x, b.y)
   ctx.lineTo(b.x - s * Math.cos(ang + 0.45), b.y - s * Math.sin(ang + 0.45))
   ctx.stroke()
+  ctx.restore()
 }
 
 function drawHandles(ctx: CanvasRenderingContext2D, hs: Pt[]) {
@@ -431,8 +631,38 @@ export function hitTest(d: Drawing, c: Conv, m: Pt, ctx?: CanvasRenderingContext
       return ((m.x - cx) / rx) ** 2 + ((m.y - cy) / ry) ** 2 <= 1 ? { part: 'body' } : null
     }
     case 'brush':
-      for (let i = 1; i < p.length; i++) if (distSeg(m, p[i - 1], p[i]) <= T) return { part: 'body' }
-      return null
+      return nearPoly(m, p, false, T) ? { part: 'body' } : null
+    case 'highlighter':
+      return nearPoly(m, p, false, Math.max(T, d.style.lineWidth / 2)) ? { part: 'body' } : null
+    case 'arrow':
+      return p[1] && distSeg(m, p[0], p[1]) <= T ? { part: 'body' } : null
+    case 'arrowmarker':
+      return p[1] && inPoly(m, blockArrow(p[0], p[1], d.style.lineWidth)) ? { part: 'body' } : null
+    case 'arrowup':
+    case 'arrowdown':
+      return inPoly(m, markArrow(p[0], d.type === 'arrowup')) || Math.hypot(m.x - p[0].x, m.y - p[0].y + (d.type === 'arrowup' ? -13 : 13)) <= 12 ? { part: 'body' } : null
+    case 'rotrect':
+    case 'triangle': {
+      if (!p[1]) return null
+      const q = d.type === 'rotrect' ? rotCorners(p) : p
+      return inPoly(m, q) || nearPoly(m, q, true, T) ? { part: 'body' } : null
+    }
+    case 'circle': {
+      if (!p[1]) return null
+      return Math.hypot(m.x - p[0].x, m.y - p[0].y) <= Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) + T ? { part: 'body' } : null
+    }
+    case 'path':
+    case 'polyline': {
+      const closed = isClosed(d)
+      return nearPoly(m, p, closed, T) || (closed && inPoly(m, p)) ? { part: 'body' } : null
+    }
+    case 'arc':
+    case 'curve':
+    case 'doublecurve': {
+      if (!p[1]) return null
+      const q = curvePts(d, p)
+      return nearPoly(m, q, false, T) || (d.type === 'arc' && inPoly(m, q)) ? { part: 'body' } : null
+    }
     case 'text': {
       let w = 60
       const lines = (d.style.text || 'Text').split('\n')
@@ -484,7 +714,15 @@ export function moveHandle(d: Drawing, index: number, a: Anchor, lineAt?: (t: nu
       pts[1].time = pts[2].time = Math.max(a.time, pts[0].time)
       return pts
     case 'brush':
+    case 'highlighter':
       return pts
+    case 'polyline':
+      if (isClosed(d) && index === 0) {
+        pts[0] = a
+        pts[pts.length - 1] = { ...a }
+        return pts
+      }
+      break
   }
   pts[index] = a
   return pts

@@ -7,7 +7,8 @@ import { DRAWING_TOOLS } from '../../chart/drawings/tools'
 import { ColorField } from '../ui/ColorField'
 import { fmtDateTime } from '../../lib/format'
 
-const HAS_FILL = new Set(['rect', 'ellipse', 'channel', 'pricerange'])
+const HAS_FILL = new Set(['rect', 'ellipse', 'channel', 'pricerange', 'rotrect', 'circle', 'polyline', 'triangle', 'arc', 'arrowmarker', 'arrowup', 'arrowdown'])
+const FREEHAND = new Set(['brush', 'highlighter'])
 
 export function DrawingSettings({ id, keyName }: { id: string; keyName: SymbolKey }) {
   const close = useUi((s) => s.close)
@@ -53,7 +54,7 @@ export function DrawingSettings({ id, keyName }: { id: string; keyName: SymbolKe
               <span className="flex-1">Line</span>
               <ColorField value={st.color} onChange={(color) => set({ color })} />
               <select className="tf-input w-[70px]" value={st.lineWidth} onChange={(e) => set({ lineWidth: Number(e.target.value) })} aria-label="Line width">
-                {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}
+                {(d.type === 'highlighter' ? [8, 12, 16, 20, 28] : [1, 2, 3, 4]).map((w) => <option key={w} value={w}>{w}px</option>)}
               </select>
               <select className="tf-input w-[90px]" value={st.lineStyle} onChange={(e) => set({ lineStyle: e.target.value as DrawingStyle['lineStyle'] })} aria-label="Line style">
                 <option value="solid">Solid</option>
@@ -75,7 +76,7 @@ export function DrawingSettings({ id, keyName }: { id: string; keyName: SymbolKe
         )}
         <div className="mt-1 border-t border-tv-border pt-3">
           <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-tv-muted">Coordinates</div>
-          {draft.points.slice(0, d.type === 'brush' ? 0 : 3).map((p, i) => (
+          {draft.points.slice(0, FREEHAND.has(d.type) ? 0 : 3).map((p, i) => (
             <div key={i} className="mb-1.5 flex items-center gap-2">
               <span className="w-14 text-tv-muted">#{i + 1}</span>
               <input

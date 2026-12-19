@@ -1266,6 +1266,10 @@ export class ChartController {
     }
     // Subsequent click of a click-click placement.
     const draft = this.draft
+    if (meta.points === -1) {
+      this.addMultiPoint(draft, x, y, magnet)
+      return
+    }
     this.updateDraftPoint(draft, x, y, magnet)
     draft.step++
     if (draft.step >= meta.points) this.finish(draft.d)
@@ -1281,7 +1285,11 @@ export class ChartController {
     } else {
       pts[draft.step] = a
       if (draft.d.type === 'channel' && draft.step === 1) pts[2] = { ...pts[0] }
-      if (draft.d.type === 'fibext' && draft.step === 1) pts[2] = { ...a }
+      if (draft.step === 1 && (draft.d.type === 'fibext' || draft.d.type === 'triangle' || draft.d.type === 'rotrect')) pts[2] = { ...a }
+      if (draft.step === 1 && (draft.d.type === 'arc' || draft.d.type === 'curve' || draft.d.type === 'doublecurve')) {
+        // Start the bend point on the chord's midpoint, so the shape begins straight.
+        pts[2] = this.anchorAt((this.timeToX(pts[0].time) + x) / 2, (this.priceToY(pts[0].price) + y) / 2, false)
+      }
     }
     draft.d = { ...draft.d, points: pts }
   }
@@ -1300,12 +1308,46 @@ export class ChartController {
     draft.dragging = false
     const p = this.localPoint(e)
     const moved = Math.hypot(p.x - draft.downX, p.y - draft.downY) > 6
+    if (moved && draft.step === 1 && DRAWING_TOOLS[draft.d.type].points === -1) {
+      this.addMultiPoint(draft, p.x, p.y, this.magnet || e.ctrlKey || e.metaKey)
+      return
+    }
     if (moved && draft.step === 1) {
       // Drag-to-draw: the drag places the second point.
       this.updateDraftPoint(draft, p.x, p.y, this.magnet || e.ctrlKey || e.metaKey)
       draft.step = 2
       if (draft.step >= DRAWING_TOOLS[draft.d.type].points) this.finish(draft.d)
     }
+  }
+
+  /** Path / polyline: fixes the floating point and starts a new one. Clicking the first point closes a polyline. */
+  private addMultiPoint(draft: Draft, x: number, y: number, magnet: boolean) {
+    const first = draft.d.points[0]
+    if (draft.d.type === 'polyline' && draft.step >= 2 && Math.hypot(this.timeToX(first.time) - x, this.priceToY(first.price) - y) <= 8) {
+      const pts = draft.d.points.slice(0, draft.step)
+      this.finish({ ...draft.d, points: [...pts, { ...first }] })
+      return
+    }
+    this.updateDraftPoint(draft, x, y, magnet)
+    const pts = draft.d.points.slice(0, draft.step + 1)
+    draft.d = { ...draft.d, points: [...pts, { ...pts[pts.length - 1] }] }
+    draft.step++
+    this.drawLayer.update()
+  }
+
+  /** Ends a path / polyline draft (double-click or Enter). Returns false when there was none. */
+  finishDraft(): boolean {
+    const draft = this.draft
+    if (!draft || DRAWING_TOOLS[draft.d.type].points !== -1) return false
+    const out: Anchor[] = []
+    for (const q of draft.d.points.slice(0, draft.step)) {
+      const prev = out[out.length - 1]
+      if (prev && Math.hypot(this.timeToX(prev.time) - this.timeToX(q.time), this.priceToY(prev.price) - this.priceToY(q.price)) < 4) continue
+      out.push(q)
+    }
+    if (out.length >= 2) this.finish({ ...draft.d, points: out })
+    else this.cancelDraft()
+    return true
   }
 
   private onBrushMove = (e: PointerEvent) => {
@@ -1344,6 +1386,11 @@ export class ChartController {
   }
 
   private onDblClick = (e: MouseEvent) => {
+    if (this.finishDraft()) {
+      e.stopPropagation()
+      e.preventDefault()
+      return
+    }
     const p = this.localPoint(e)
     if (!p.inPane) return
     const h = this.hitAt(p.x, p.y)
