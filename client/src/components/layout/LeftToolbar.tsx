@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 import {
   Brush, Circle, Crosshair, Eye, EyeOff, Lock, LockOpen, Magnet, MousePointer2, Pencil, RectangleHorizontal, Ruler, Trash2, Type,
   ZoomIn, ZoomOut,
@@ -71,12 +71,28 @@ const GROUPS: { id: string; tools: ToolId[] }[] = [
   { id: 'measure', tools: ['measure'] },
 ]
 
-function ToolButton({ children, tip, active, onClick, btnRef, className = '' }: {
+function ToolButton({ children, tip, active, onClick, btnRef, className = '', onMenu }: {
   children: ReactNode; tip: string; active?: boolean; onClick?: () => void; btnRef?: Ref<HTMLButtonElement>; className?: string
+  /** Opens the group's menu: right-click, or press and hold on touch screens. */
+  onMenu?: () => void
 }) {
+  const [hold, setHold] = useState<number | null>(null)
+  const held = useRef(false)
+  const cancel = () => {
+    if (hold != null) clearTimeout(hold)
+    setHold(null)
+  }
   return (
     <button
       ref={btnRef}
+      onContextMenu={onMenu ? (e) => { e.preventDefault(); onMenu() } : undefined}
+      onPointerDown={onMenu ? (e) => {
+        held.current = false
+        if (e.pointerType !== 'mouse') setHold(window.setTimeout(() => { held.current = true; onMenu() }, 450))
+      } : undefined}
+      onPointerUp={onMenu ? cancel : undefined}
+      onPointerLeave={onMenu ? cancel : undefined}
+      onClickCapture={(e) => { if (held.current) { held.current = false; e.stopPropagation(); e.preventDefault() } }}
       data-tip={tip}
       data-tip-side="right"
       aria-label={tip}
@@ -103,16 +119,17 @@ function Group({ tools }: { tools: ToolId[] }) {
   }
   return (
     <div ref={setAnchor} className="group/tool relative">
-      <ToolButton tip={NAMES[current]} active={tools.includes(tool)} onClick={() => setTool(tool === current && current !== 'cross' && current !== 'cursor' ? 'cross' : current)}>
+      <ToolButton tip={tools.length > 1 ? `${NAMES[current]} · ${tools.length} tools, use the arrow or right-click for more` : NAMES[current]} onMenu={tools.length > 1 ? () => setOpen(true) : undefined} active={tools.includes(tool)} onClick={() => setTool(tool === current && current !== 'cross' && current !== 'cursor' ? 'cross' : current)}>
         {ICONS[current]}
       </ToolButton>
       {tools.length > 1 && (
         <button
           aria-label="More tools"
+          aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="absolute right-0 top-0 flex h-full w-[9px] items-center justify-center rounded-r text-tv-muted opacity-0 hover:bg-tv-hover hover:text-tv-text group-hover/tool:opacity-100"
+          className="absolute -right-[3px] top-0 flex h-full w-[11px] items-center justify-center rounded-r text-tv-muted/70 hover:bg-tv-hover hover:text-tv-text group-hover/tool:text-tv-text"
         >
-          <svg width="5" height="8" viewBox="0 0 5 8"><path d="M1 1l3 3-3 3" stroke="currentColor" fill="none" /></svg>
+          <svg width="5" height="8" viewBox="0 0 5 8"><path d="M1 1l3 3-3 3" stroke="currentColor" strokeWidth="1.3" fill="none" /></svg>
         </button>
       )}
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} placement="right-start" className="w-[230px]">
