@@ -102,6 +102,10 @@ interface AppState {
   drawingsLocked: boolean
   drawingsHidden: boolean
   keepDrawing: boolean
+  /** Starred drawing tools, shown in the floating favorites toolbar. */
+  favoriteTools: ToolId[]
+  /** Favorites toolbar position inside the chart area (px from top-left); null = default spot. */
+  favBarPos: { x: number; y: number } | null
   drawings: Record<SymbolKey, Drawing[]>
   selectedDrawing: string | null
   watchlists: Watchlist[]
@@ -134,6 +138,8 @@ interface AppState {
   setIndicators: (list: IndicatorInstance[], slot?: number) => void
   // drawings
   setTool: (t: ToolId) => void
+  toggleFavoriteTool: (t: ToolId) => void
+  setFavBarPos: (p: { x: number; y: number } | null) => void
   toggle: (k: 'magnet' | 'drawingsLocked' | 'drawingsHidden' | 'keepDrawing') => void
   addDrawing: (key: SymbolKey, d: Drawing) => void
   updateDrawing: (key: SymbolKey, id: string, patch: Partial<Drawing>, record?: boolean) => void
@@ -196,6 +202,8 @@ export const useApp = create<AppState>()(
         drawingsLocked: false,
         drawingsHidden: false,
         keepDrawing: false,
+        favoriteTools: ['path', 'arrowmarker', 'arrow'],
+        favBarPos: null,
         drawings: {},
         selectedDrawing: null,
         watchlists: [],
@@ -238,6 +246,8 @@ export const useApp = create<AppState>()(
         },
 
         setTool: (tool) => set({ tool, selectedDrawing: tool === 'cross' || tool === 'cursor' ? get().selectedDrawing : null }),
+        toggleFavoriteTool: (t) => set((s) => ({ favoriteTools: s.favoriteTools.includes(t) ? s.favoriteTools.filter((x) => x !== t) : [...s.favoriteTools, t] })),
+        setFavBarPos: (favBarPos) => set({ favBarPos }),
         toggle: (k) => set((s) => ({ [k]: !s[k] }) as Partial<AppState>),
         addDrawing: (key, d) => {
           record()

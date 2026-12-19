@@ -238,7 +238,7 @@ export async function startSync() {
         'workspace',
         () => {
           const s = useApp.getState()
-          return { layout: s.layout, slots: s.slots, sync: s.sync, settings: s.settings, favorites: s.favorites, profileName: s.profileName }
+          return { layout: s.layout, slots: s.slots, sync: s.sync, settings: s.settings, favorites: s.favorites, favoriteTools: s.favoriteTools, favBarPos: s.favBarPos, profileName: s.profileName }
         },
         (d) => useApp.setState(d as Partial<ReturnType<typeof useApp.getState>>),
         (cb) => useApp.subscribe(cb),

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { TopBar, Logo } from './components/layout/TopBar'
 import { LeftToolbar } from './components/layout/LeftToolbar'
 import { ChartGrid } from './components/chart/ChartGrid'
+import { FavoritesBar } from './components/chart/FavoritesBar'
 import { RightSidebar } from './components/sidebar/RightSidebar'
 import { BottomPanel } from './components/bottom/BottomPanel'
 import { Dialogs } from './components/dialogs/Dialogs'
@@ -70,8 +71,9 @@ export default function App() {
       <div className="relative flex min-h-0 flex-1">
         <LeftToolbar />
         <main className="flex min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1">
             <ChartGrid />
+            <FavoritesBar />
           </div>
           <BottomPanel />
         </main>
