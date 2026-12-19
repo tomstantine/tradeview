@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --color-tv-bg: #131722;
+  --color-tv-panel: #1e222d;
+  --color-tv-panel2: #262b3a;
+  --color-tv-border: #2a2e39;
+  --color-tv-hover: #2a2e39;
+  --color-tv-active: #363a45;
+  --color-tv-text: #d1d4dc;
+  --color-tv-muted: #787b86;
+  --color-tv-dim: #50535e;
+  --color-tv-blue: #2962ff;
+  --color-tv-blue-hover: #1e53e5;
+  --color-tv-up: #089981;
+  --color-tv-down: #f23645;
+  --color-tv-orange: #ff9800;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif;
+}
+
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--color-tv-bg);
+  color: var(--color-tv-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+* { scrollbar-width: thin; scrollbar-color: #363a45 transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #363a45; border-radius: 4px; }
+input, select, textarea, button { font: inherit; color: inherit; }
+.tabular { font-variant-numeric: tabular-nums; }
+.tf-input {
+  background: var(--color-tv-bg); border: 1px solid var(--color-tv-border); border-radius: 4px;
+  padding: 4px 8px; outline: none; color: var(--color-tv-text);
+}
+.tf-input:focus { border-color: var(--color-tv-blue); }
+.flash-up { animation: flashUp .6s ease-out; }
+.flash-down { animation: flashDown .6s ease-out; }
+@keyframes flashUp { from { background: rgba(8,153,129,.35); } to { background: transparent; } }
+@keyframes flashDown { from { background: rgba(242,54,69,.35); } to { background: transparent; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.8s linear infinite; }
